@@ -137,6 +137,20 @@
   <!-- Interactive nodes layer -->
   <div id="canvasLayer" class="fixed inset-0 w-full h-full z-10"></div>
 
+  <!-- Subtle empty-state prompt (shown only when there are no active ideas) -->
+  <div id="emptyState" class="fixed inset-0 z-10 flex items-center justify-center pointer-events-none hidden">
+    <div class="text-center px-6 py-5 rounded-3xl glass shadow-xl shadow-black/20">
+      <div class="w-10 h-10 mx-auto mb-3 rounded-2xl bg-sky-400/10 border border-sky-400/20 flex items-center justify-center text-sky-400">
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="12" y1="5" x2="12" y2="19"></line>
+          <line x1="5" y1="12" x2="19" y2="12"></line>
+        </svg>
+      </div>
+      <p class="text-sm font-medium text-slate-200">Your board is clear</p>
+      <p class="text-xs text-slate-400 mt-1">Double-click anywhere to drop your first idea<br class="sm:hidden" /> or tap <span class="text-sky-400 font-medium">+ New Idea</span></p>
+    </div>
+  </div>
+
   <!-- Minimal floating top toolbar -->
   <header class="fixed top-4 left-4 right-4 z-30 flex items-center justify-between gap-3 pointer-events-none">
     <!-- Left: Brand + Category Filter Pills -->
@@ -310,6 +324,7 @@
       // DOM elements
       const canvasLayer = document.getElementById('canvasLayer');
       const linksSvg = document.getElementById('linksSvg');
+      const emptyState = document.getElementById('emptyState');
       const editorPanel = document.getElementById('editorPanel');
       const editorTitle = document.getElementById('editorTitle');
       const editorNotes = document.getElementById('editorNotes');
@@ -389,87 +404,9 @@
         });
       }
 
-      // Seed data so the board feels alive immediately
-      function createSampleState() {
-        const cx = window.innerWidth / 2;
-        const cy = window.innerHeight / 2;
-        const now = Date.now();
-
-        const nodes = [
-          {
-            id: 'n_go',
-            title: 'Go Backend Practice',
-            category: 'Software',
-            notes: '• Build a tiny /inbox HTTP server in Go inside WSL2.\n• Store entries in SQLite or a single JSON file.\n• Add a quick terminal alias so I can dump ideas without switching windows.',
-            x: cx - 190,
-            y: cy - 110,
-            vx: 0.15,
-            vy: -0.08,
-            updatedAt: now - 1 * DAY_MS,
-          },
-          {
-            id: 'n_mtg',
-            title: 'MTG Proxy PDF Tweaks',
-            category: 'Misc',
-            notes: '• Fine-tune bleed margins for double-sided printing.\n• Test a slightly warmer paper stock and check corner rounding punch alignment.',
-            x: cx + 190,
-            y: cy - 95,
-            vx: -0.12,
-            vy: 0.11,
-            updatedAt: now - 7 * DAY_MS, // Aging sample
-          },
-          {
-            id: 'n_led',
-            title: '60-LED Clock Enclosure',
-            category: 'Hardware',
-            notes: '• Measure diffuser ring clearance for PETG print.\n• Add hidden USB-C channel on the back plate.\n• Double check ESP32-S3 mounting standoffs.',
-            x: cx - 60,
-            y: cy + 120,
-            vx: 0.08,
-            vy: -0.14,
-            updatedAt: now - 9 * DAY_MS, // Aging sample
-          },
-          {
-            id: 'n_hum',
-            title: 'Basement Humidity Fix',
-            category: 'Home',
-            notes: '• Check drain hose slope on the dehumidifier.\n• Compare smart plug logging vs. built-in humidistat.',
-            x: cx + 185,
-            y: cy + 115,
-            vx: -0.1,
-            vy: -0.09,
-            updatedAt: now - 3 * DAY_MS,
-          },
-          {
-            id: 'n_kry',
-            title: 'Kryptik Round 3 Ideas',
-            category: 'Software',
-            notes: '• Sketch out a cleaner visual cue for the third round transition.\n• Tighten up keyboard shortcuts so play feels snappy.',
-            x: cx + 10,
-            y: cy - 165,
-            vx: 0.11,
-            vy: 0.1,
-            updatedAt: now - 0.5 * DAY_MS,
-          },
-          {
-            id: 'n_meal',
-            title: 'Weekend Meal Prep',
-            category: 'Home',
-            notes: '• Pick two easy sheet-pan dinners for the week.\n• Check pantry staples before making the grocery run (remember: no onions!).',
-            x: cx - 230,
-            y: cy + 65,
-            vx: 0.14,
-            vy: 0.05,
-            updatedAt: now - 12 * DAY_MS, // Very stale sample
-          },
-        ];
-
-        const links = [
-          { from: 'n_go', to: 'n_kry' },
-          { from: 'n_led', to: 'n_hum' },
-        ];
-
-        return { nodes, links, archived: [] };
+      // Clean empty initial state
+      function createEmptyState() {
+        return { nodes: [], links: [], archived: [] };
       }
 
       // Persistence
@@ -477,7 +414,7 @@
         try {
           const raw = localStorage.getItem(STORAGE_KEY);
           if (!raw) {
-            state = createSampleState();
+            state = createEmptyState();
             saveStateNow();
             return;
           }
@@ -489,11 +426,11 @@
               archived: Array.isArray(parsed.archived) ? parsed.archived : [],
             };
           } else {
-            state = createSampleState();
+            state = createEmptyState();
           }
         } catch (err) {
           console.error('Failed to load state:', err);
-          state = createSampleState();
+          state = createEmptyState();
         }
       }
 
@@ -660,6 +597,9 @@
           }
         });
         archivedCountEl.textContent = state.archived.length;
+        if (emptyState) {
+          emptyState.classList.toggle('hidden', state.nodes.length > 0);
+        }
       }
 
       // Toggle link between two nodes
