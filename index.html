@@ -216,6 +216,10 @@
         Import JSON
         <input id="importInput" type="file" accept="application/json,.json" class="hidden" />
       </label>
+      <button id="clearMemoryBtn"
+        class="glass rounded-2xl px-3 py-1.5 text-xs font-medium text-slate-400 hover:text-rose-300 hover:border-rose-500/40 hover:bg-rose-500/10 transition-colors shadow-lg shadow-black/30">
+        Clear Memory
+      </button>
     </div>
   </footer>
 
@@ -304,6 +308,39 @@
     </div>
   </div>
 
+  <!-- Clear Memory Confirmation Modal -->
+  <div id="clearMemoryModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+    <div class="glass-strong border border-rose-500/30 rounded-2xl w-full max-w-sm flex flex-col shadow-2xl overflow-hidden">
+      <div class="px-5 pt-5 pb-3 flex items-start gap-3">
+        <div class="w-9 h-9 rounded-xl bg-rose-500/15 border border-rose-500/30 flex items-center justify-center text-rose-400 flex-shrink-0">
+          <svg class="w-4.5 h-4.5 w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 6h18"/>
+            <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/>
+            <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>
+            <line x1="10" y1="11" x2="10" y2="17"/>
+            <line x1="14" y1="11" x2="14" y2="17"/>
+          </svg>
+        </div>
+        <div>
+          <h2 class="text-sm font-semibold text-white">Clear All Memory?</h2>
+          <p class="text-xs text-slate-400 mt-1 leading-relaxed">
+            This will permanently wipe all active ideas, links, archived items, and saved browser <span class="text-slate-300 font-medium">localStorage</span> data. This cannot be undone.
+          </p>
+        </div>
+      </div>
+      <div class="px-5 py-4 mt-1 border-t border-slate-800/80 flex items-center justify-end gap-2">
+        <button id="cancelClearBtn"
+          class="px-3.5 py-2 rounded-xl text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800/80 transition-colors">
+          Cancel
+        </button>
+        <button id="confirmClearBtn"
+          class="px-3.5 py-2 rounded-xl text-xs font-semibold text-white bg-rose-500 hover:bg-rose-400 active:scale-95 transition-all shadow-[0_0_16px_rgba(244,63,94,0.3)]">
+          Clear Everything
+        </button>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast notification -->
   <div id="toast" class="fixed bottom-16 left-1/2 -translate-x-1/2 z-50 hidden glass rounded-full px-4 py-2 text-xs font-medium text-slate-100 shadow-xl pointer-events-none"></div>
 
@@ -344,6 +381,10 @@
       const touchFreshBtn = document.getElementById('touchFreshBtn');
       const exportBtn = document.getElementById('exportBtn');
       const importInput = document.getElementById('importInput');
+      const clearMemoryBtn = document.getElementById('clearMemoryBtn');
+      const clearMemoryModal = document.getElementById('clearMemoryModal');
+      const cancelClearBtn = document.getElementById('cancelClearBtn');
+      const confirmClearBtn = document.getElementById('confirmClearBtn');
       const toggleArchiveBtn = document.getElementById('toggleArchiveBtn');
       const archivedCountEl = document.getElementById('archivedCount');
       const archiveModal = document.getElementById('archiveModal');
@@ -889,9 +930,50 @@
       // Keyboard Escape closes editor/modal
       window.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') {
-          if (!archiveModal.classList.contains('hidden')) closeArchiveModal.click();
+          if (!clearMemoryModal.classList.contains('hidden')) closeClearModal();
+          else if (!archiveModal.classList.contains('hidden')) closeArchiveModal.click();
           else if (selectedNodeId) closeEditor();
         }
+      });
+
+      // Clear Memory Modal
+      function closeClearModal() {
+        clearMemoryModal.classList.add('hidden');
+        clearMemoryModal.classList.remove('flex');
+      }
+
+      clearMemoryBtn.addEventListener('click', () => {
+        clearMemoryModal.classList.remove('hidden');
+        clearMemoryModal.classList.add('flex');
+      });
+
+      cancelClearBtn.addEventListener('click', closeClearModal);
+
+      clearMemoryModal.addEventListener('click', (e) => {
+        if (e.target === clearMemoryModal) closeClearModal();
+      });
+
+      confirmClearBtn.addEventListener('click', () => {
+        clearTimeout(saveTimer);
+        try {
+          localStorage.removeItem(STORAGE_KEY);
+        } catch (err) {
+          console.error('Failed to clear localStorage:', err);
+        }
+        state = createEmptyState();
+        selectedNodeId = null;
+        dragging = null;
+        linkDragSourceId = null;
+        if (linkMode) {
+          linkMode = false;
+          document.body.classList.remove('link-mode-active');
+          linkModeBtn.classList.remove('border-sky-400', 'text-sky-300', 'bg-sky-400/15');
+        }
+        editorPanel.classList.add('translate-x-full');
+        renderAllNodes();
+        renderLinks();
+        closeClearModal();
+        showToast('Memory cleared');
       });
 
       // Export JSON
