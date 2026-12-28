@@ -1,9 +1,180 @@
-<!-- ... existing code ... -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Idea Orbit — Spatial Project & Idea Board</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --grid-dot: rgba(148, 163, 184, 0.14);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: var(--bg);
+      color: #e2e8f0;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      user-select: none;
+    }
+
+    /* Faint ambient dot grid background */
+    .spatial-bg {
+      background-color: var(--bg);
+      background-image:
+        radial-gradient(circle at 50% 45%, rgba(56, 189, 248, 0.055), transparent 52%),
+        radial-gradient(circle at 80% 80%, rgba(245, 158, 11, 0.04), transparent 45%),
+        radial-gradient(var(--grid-dot) 1px, transparent 1px);
+      background-size: 100% 100%, 100% 100%, 28px 28px;
+    }
+
+    /* Subtle aging pulse ring */
+    @keyframes stalePulse {
+      0%, 100% {
+        box-shadow:
+          0 0 0 1px rgba(245, 158, 11, 0.55),
+          0 0 18px rgba(245, 158, 11, 0.25),
+          0 10px 30px rgba(0, 0, 0, 0.5);
+      }
+      50% {
+        box-shadow:
+          0 0 0 1px rgba(251, 191, 36, 0.85),
+          0 0 32px rgba(245, 158, 11, 0.45),
+          0 10px 30px rgba(0, 0, 0, 0.55);
+      }
+    }
+
+    .node-pill {
+      position: absolute;
+      left: 0;
+      top: 0;
+      transform: translate3d(-50%, -50%, 0);
+      will-change: transform;
+      cursor: grab;
+      touch-action: none;
+      transition: border-color 0.25s ease, background-color 0.25s ease;
+    }
+
+    .node-pill:active {
+      cursor: grabbing;
+    }
+
+    .node-stale {
+      animation: stalePulse 3.6s ease-in-out infinite;
+    }
+
+    .link-mode-active .node-pill {
+      cursor: crosshair;
+    }
+
+    /* Clean subtle scrollbars inside the editor panel */
+    textarea::-webkit-scrollbar,
+    .panel-scroll::-webkit-scrollbar {
+      width: 6px;
+    }
+    textarea::-webkit-scrollbar-track,
+    .panel-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    textarea::-webkit-scrollbar-thumb,
+    .panel-scroll::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.25);
+      border-radius: 999px;
+    }
+    textarea::-webkit-scrollbar-thumb:hover,
+    .panel-scroll::-webkit-scrollbar-thumb:hover {
+      background: rgba(148, 163, 184, 0.45);
+    }
+
+    /* Glassmorphic floating surfaces */
+    .glass {
+      background: rgba(15, 23, 42, 0.72);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(148, 163, 184, 0.14);
+    }
+
+    .glass-strong {
+      background: rgba(13, 19, 33, 0.92);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border-left: 1px solid rgba(148, 163, 184, 0.16);
+    }
+
+    /* Toast slide-in */
+    @keyframes toastIn {
+      from { opacity: 0; transform: translate(-50%, 10px); }
+      to { opacity: 1; transform: translate(-50%, 0); }
+    }
+    .toast-anim {
+      animation: toastIn 0.22s ease-out forwards;
+    }
+  </style>
+</head>
+<body class="spatial-bg relative overflow-hidden">
+
+  <!-- Connecting lines SVG layer (sits behind nodes) -->
+  <svg id="linksSvg" class="fixed inset-0 w-full h-full pointer-events-none z-0"></svg>
+
+  <!-- Subtle center gravity marker for aging ideas -->
+  <div class="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-56 h-56 rounded-full border border-slate-700/20 pointer-events-none z-0 flex items-center justify-center">
+    <div class="w-1.5 h-1.5 rounded-full bg-amber-400/20"></div>
+  </div>
+
+  <!-- Interactive nodes layer -->
+  <div id="canvasLayer" class="fixed inset-0 w-full h-full z-10"></div>
+
+  <!-- Subtle empty-state prompt (shown only when there are no active ideas) -->
+  <div id="emptyState" class="fixed inset-0 z-10 flex items-center justify-center pointer-events-none hidden">
+    <div class="text-center px-6 py-5 rounded-3xl glass shadow-xl shadow-black/20">
+      <div class="w-10 h-10 mx-auto mb-3 rounded-2xl bg-sky-400/10 border border-sky-400/20 flex items-center justify-center text-sky-400">
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="12" y1="5" x2="12" y2="19"></line>
+          <line x1="5" y1="12" x2="19" y2="12"></line>
+        </svg>
+      </div>
+      <p class="text-sm font-medium text-slate-200">Your board is clear</p>
+      <p class="text-xs text-slate-400 mt-1">Double-click anywhere to drop your first idea<br class="sm:hidden" /> or tap <span class="text-sky-400 font-medium">+ New Idea</span></p>
+    </div>
+  </div>
+
+  <!-- Minimal floating top toolbar -->
+  <header class="fixed top-4 left-4 right-4 z-30 flex items-center justify-between gap-3 pointer-events-none">
+    <!-- Left: Brand + Category Filter Pills -->
+    <div class="flex items-center gap-2 pointer-events-auto flex-wrap">
+      <div class="glass rounded-2xl px-3.5 py-2 flex items-center gap-2 shadow-lg shadow-black/30">
+        <span class="w-2.5 h-2.5 rounded-full bg-sky-400 shadow-[0_0_10px_rgba(56,189,248,0.8)]"></span>
+        <span class="font-semibold text-sm tracking-tight text-slate-100">Idea Orbit</span>
+      </div>
+
+      <div id="filterBar" class="hidden md:flex glass rounded-2xl p-1 items-center gap-1 shadow-lg shadow-black/30">
+        <button data-filter="all" class="filter-btn px-2.5 py-1 rounded-xl text-xs font-medium transition-colors bg-slate-700/80 text-white">All</button>
+        <button data-filter="Software" class="filter-btn px-2.5 py-1 rounded-xl text-xs font-medium transition-colors text-slate-400 hover:text-slate-100">Software</button>
+        <button data-filter="Hardware" class="filter-btn px-2.5 py-1 rounded-xl text-xs font-medium transition-colors text-slate-400 hover:text-slate-100">Hardware</button>
+        <button data-filter="Home" class="filter-btn px-2.5 py-1 rounded-xl text-xs font-medium transition-colors text-slate-400 hover:text-slate-100">Home</button>
+        <button data-filter="Misc" class="filter-btn px-2.5 py-1 rounded-xl text-xs font-medium transition-colors text-slate-400 hover:text-slate-100">Misc</button>
+        <button data-filter="stale" class="filter-btn px-2.5 py-1 rounded-xl text-xs font-medium transition-colors text-amber-400/90 hover:text-amber-300">Aging</button>
+      </div>
+    </div>
+
     <!-- Right: Actions -->
     <div class="flex items-center gap-2 pointer-events-auto">
       <button id="pinModeBtn" title="Toggle Rigid Layout (Pin bubbles in place or let them float)"
         class="glass rounded-2xl px-3 py-2 text-xs font-medium text-slate-300 hover:text-white hover:border-slate-500/50 transition-all flex items-center gap-1.5 shadow-lg shadow-black/30">
-        <svg id="pinModeIcon" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <line x1="12" y1="17" x2="12" y2="22"></line>
           <path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24Z"></path>
         </svg>
@@ -12,38 +183,375 @@
 
       <button id="linkModeBtn" title="Toggle Link Mode (or hold Shift + drag between nodes)"
         class="glass rounded-2xl px-3 py-2 text-xs font-medium text-slate-300 hover:text-white hover:border-slate-500/50 transition-all flex items-center gap-1.5 shadow-lg shadow-black/30">
-<!-- ... existing code ... -->
+        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
+          <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
+        </svg>
+        <span class="hidden sm:inline">Link</span>
+      </button>
+
+      <button id="newIdeaBtn"
+        class="rounded-2xl px-3.5 py-2 text-xs font-semibold text-slate-950 bg-sky-400 hover:bg-sky-300 active:scale-95 transition-all flex items-center gap-1.5 shadow-[0_0_20px_rgba(56,189,248,0.3)]">
+        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="12" y1="5" x2="12" y2="19"></line>
+          <line x1="5" y1="12" x2="19" y2="12"></line>
+        </svg>
+        <span>New Idea</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Minimal floating bottom toolbar -->
+  <footer class="fixed bottom-4 left-4 right-4 z-30 flex items-center justify-between gap-2 pointer-events-none">
+    <div class="glass rounded-2xl px-3 py-1.5 text-[11px] text-slate-400 hidden sm:flex items-center gap-3 pointer-events-auto shadow-lg shadow-black/30">
+      <span><kbd class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 font-sans">Dbl-click</kbd> new node</span>
+      <span><kbd class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 font-sans">Shift+Drag</kbd> link ideas</span>
+      <span id="agingHint" class="text-amber-400/90 flex items-center gap-1">
+        <span class="w-1.5 h-1.5 rounded-full bg-amber-400 inline-block"></span>
+        <span>Forgotten ideas drift inward</span>
+      </span>
+    </div>
+
+    <div class="flex items-center gap-1.5 pointer-events-auto ml-auto flex-wrap justify-end">
+      <button id="toggleArchiveBtn"
+        class="glass rounded-2xl px-3 py-1.5 text-xs font-medium text-slate-400 hover:text-slate-100 transition-colors shadow-lg shadow-black/30">
+        Archived (<span id="archivedCount">0</span>)
+      </button>
+      <button id="exportBtn"
+        class="glass rounded-2xl px-3 py-1.5 text-xs font-medium text-slate-300 hover:text-white transition-colors shadow-lg shadow-black/30">
+        Export JSON
+      </button>
+      <label class="glass rounded-2xl px-3 py-1.5 text-xs font-medium text-slate-300 hover:text-white transition-colors cursor-pointer shadow-lg shadow-black/30">
+        Import JSON
+        <input id="importInput" type="file" accept="application/json,.json" class="hidden" />
+      </label>
+      <button id="clearMemoryBtn"
+        class="glass rounded-2xl px-3 py-1.5 text-xs font-medium text-rose-400/90 hover:text-rose-300 hover:border-rose-500/40 transition-colors shadow-lg shadow-black/30">
+        Clear Memory
+      </button>
+    </div>
+  </footer>
+
+  <!-- Slide-over Idea Editor Panel -->
+  <aside id="editorPanel"
+    class="fixed top-0 right-0 h-full w-full sm:w-[400px] glass-strong z-40 transform translate-x-full transition-transform duration-300 ease-out flex flex-col shadow-2xl shadow-black/60">
+    <!-- Panel Header -->
+    <div class="px-5 pt-5 pb-3 border-b border-slate-800/80 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2 min-w-0">
+        <span id="editorCategoryDot" class="w-2.5 h-2.5 rounded-full flex-shrink-0 bg-sky-400"></span>
+        <span id="editorStalenessBadge" class="text-[11px] font-medium px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 truncate">Updated today</span>
+      </div>
+      <button id="closeEditorBtn" class="p-1.5 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800/80 transition-colors" aria-label="Close editor">
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="18" y1="6" x2="6" y2="18"></line>
+          <line x1="6" y1="6" x2="18" y2="18"></line>
+        </svg>
+      </button>
+    </div>
+
+    <!-- Panel Body -->
+    <div class="p-5 flex-1 flex flex-col gap-4 overflow-y-auto panel-scroll">
+      <div>
+        <label class="block text-[11px] font-medium uppercase tracking-wider text-slate-500 mb-1.5">Idea Title</label>
+        <input id="editorTitle" type="text" placeholder="Give this idea a name..."
+          class="w-full bg-slate-900/70 border border-slate-700/70 focus:border-sky-400/70 focus:outline-none rounded-xl px-3.5 py-2.5 text-base font-semibold text-white placeholder-slate-500 transition-colors select-text" />
+      </div>
+
+      <div>
+        <label class="block text-[11px] font-medium uppercase tracking-wider text-slate-500 mb-1.5">Category</label>
+        <div id="categorySelector" class="grid grid-cols-4 gap-1.5">
+          <!-- Populated by JS -->
+        </div>
+      </div>
+
+      <div class="flex-1 flex flex-col min-h-[200px]">
+        <div class="flex items-center justify-between mb-1.5">
+          <label class="text-[11px] font-medium uppercase tracking-wider text-slate-500">Thoughts & Plans</label>
+          <span id="editorCharCount" class="text-[11px] text-slate-500">0 chars</span>
+        </div>
+        <textarea id="editorNotes" placeholder="Jot down rough thoughts, next steps, links, or sketches..."
+          class="w-full flex-1 resize-none bg-slate-900/70 border border-slate-700/70 focus:border-sky-400/70 focus:outline-none rounded-xl px-3.5 py-3 text-sm leading-relaxed text-slate-200 placeholder-slate-500 transition-colors select-text"></textarea>
+      </div>
+
+      <!-- Connected links list -->
+      <div id="connectedLinksSection" class="hidden">
+        <label class="block text-[11px] font-medium uppercase tracking-wider text-slate-500 mb-1.5">Linked Ideas</label>
+        <div id="connectedLinksList" class="flex flex-wrap gap-1.5"></div>
+      </div>
+
+      <div class="text-[11px] text-slate-500 flex items-center justify-between pt-1 border-t border-slate-800/70">
+        <span>Last updated: <span id="editorUpdatedAt" class="text-slate-400">—</span></span>
+        <button id="touchFreshBtn" class="text-sky-400 hover:text-sky-300 font-medium transition-colors">Mark Fresh</button>
+      </div>
+    </div>
+
+    <!-- Panel Footer -->
+    <div class="px-5 py-4 border-t border-slate-800/80 flex items-center justify-between gap-2">
+      <button id="deleteIdeaBtn"
+        class="px-3.5 py-2 rounded-xl text-xs font-medium text-rose-400 hover:text-rose-300 hover:bg-rose-500/10 transition-colors">
+        Delete
+      </button>
+      <div class="flex items-center gap-2">
+        <button id="archiveIdeaBtn"
+          class="px-3.5 py-2 rounded-xl text-xs font-medium text-emerald-300 bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 transition-colors">
+          Archive / Done
+        </button>
+        <button id="saveCloseBtn"
+          class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-950 bg-sky-400 hover:bg-sky-300 transition-colors">
+          Done
+        </button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Archived Ideas Modal -->
+  <div id="archiveModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+    <div class="glass-strong border border-slate-700/60 rounded-2xl w-full max-w-md max-h-[80vh] flex flex-col shadow-2xl overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-800 flex items-center justify-between">
+        <h2 class="text-sm font-semibold text-white">Archived / Completed Ideas</h2>
+        <button id="closeArchiveModal" class="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800" aria-label="Close archive">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div id="archiveList" class="p-4 flex-1 overflow-y-auto space-y-2 panel-scroll"></div>
+    </div>
+  </div>
+
+  <!-- Clear Memory Confirmation Modal -->
+  <div id="clearModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+    <div class="glass-strong border border-rose-500/30 rounded-2xl w-full max-w-sm flex flex-col shadow-2xl overflow-hidden">
+      <div class="p-5">
+        <div class="flex items-center gap-3 mb-2">
+          <div class="w-9 h-9 rounded-xl bg-rose-500/15 border border-rose-500/30 flex items-center justify-center text-rose-400 flex-shrink-0">
+            <svg class="w-4.5 h-4.5 w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="3 6 5 6 21 6"></polyline>
+              <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
+              <path d="M10 11v6"></path>
+              <path d="M14 11v6"></path>
+            </svg>
+          </div>
+          <h2 class="text-sm font-semibold text-white">Clear All Memory?</h2>
+        </div>
+        <p class="text-xs leading-relaxed text-slate-400">
+          This will permanently delete all active ideas, links, archived items, and saved browser data. Export a JSON backup first if you want to keep a copy.
+        </p>
+      </div>
+      <div class="px-5 py-3.5 border-t border-slate-800/80 flex items-center justify-end gap-2 bg-slate-900/40">
+        <button id="cancelClearBtn" class="px-3.5 py-2 rounded-xl text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition-colors">
+          Cancel
+        </button>
+        <button id="confirmClearBtn" class="px-3.5 py-2 rounded-xl text-xs font-semibold text-white bg-rose-500 hover:bg-rose-400 transition-colors">
+          Clear Everything
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast notification -->
+  <div id="toast" class="fixed bottom-16 left-1/2 -translate-x-1/2 z-50 hidden glass rounded-full px-4 py-2 text-xs font-medium text-slate-100 shadow-xl pointer-events-none"></div>
+
+  <script>
+    (() => {
+      const STORAGE_KEY = 'idea_orbit_board_v1';
+      const RIGID_MODE_KEY = 'idea_orbit_rigid_mode_v1';
+
+      const CATEGORIES = {
+        Software: { color: '#38bdf8', bg: 'rgba(56, 189, 248, 0.12)', border: 'rgba(56, 189, 248, 0.4)', glow: 'rgba(56, 189, 248, 0.28)' },
+        Hardware: { color: '#a78bfa', bg: 'rgba(167, 139, 250, 0.12)', border: 'rgba(167, 139, 250, 0.4)', glow: 'rgba(167, 139, 250, 0.28)' },
+        Home:     { color: '#34d399', bg: 'rgba(52, 211, 153, 0.12)', border: 'rgba(52, 211, 153, 0.4)', glow: 'rgba(52, 211, 153, 0.28)' },
+        Misc:     { color: '#f472b6', bg: 'rgba(244, 114, 182, 0.12)', border: 'rgba(244, 114, 182, 0.4)', glow: 'rgba(244, 114, 182, 0.28)' },
+      };
+
+      const DAY_MS = 24 * 60 * 60 * 1000;
+      const STALE_DAYS_THRESHOLD = 5;
+
+      // DOM elements
+      const canvasLayer = document.getElementById('canvasLayer');
+      const linksSvg = document.getElementById('linksSvg');
+      const emptyState = document.getElementById('emptyState');
+      const editorPanel = document.getElementById('editorPanel');
+      const editorTitle = document.getElementById('editorTitle');
+      const editorNotes = document.getElementById('editorNotes');
+      const editorCategoryDot = document.getElementById('editorCategoryDot');
+      const editorStalenessBadge = document.getElementById('editorStalenessBadge');
+      const editorUpdatedAt = document.getElementById('editorUpdatedAt');
+      const editorCharCount = document.getElementById('editorCharCount');
+      const categorySelector = document.getElementById('categorySelector');
       const connectedLinksSection = document.getElementById('connectedLinksSection');
       const connectedLinksList = document.getElementById('connectedLinksList');
       const pinModeBtn = document.getElementById('pinModeBtn');
       const pinModeLabel = document.getElementById('pinModeLabel');
       const linkModeBtn = document.getElementById('linkModeBtn');
       const newIdeaBtn = document.getElementById('newIdeaBtn');
-<!-- ... existing code ... -->
+      const closeEditorBtn = document.getElementById('closeEditorBtn');
+      const saveCloseBtn = document.getElementById('saveCloseBtn');
+      const deleteIdeaBtn = document.getElementById('deleteIdeaBtn');
+      const archiveIdeaBtn = document.getElementById('archiveIdeaBtn');
+      const touchFreshBtn = document.getElementById('touchFreshBtn');
+      const exportBtn = document.getElementById('exportBtn');
+      const importInput = document.getElementById('importInput');
+      const toggleArchiveBtn = document.getElementById('toggleArchiveBtn');
+      const archivedCountEl = document.getElementById('archivedCount');
+      const archiveModal = document.getElementById('archiveModal');
+      const closeArchiveModal = document.getElementById('closeArchiveModal');
+      const archiveList = document.getElementById('archiveList');
+      const clearMemoryBtn = document.getElementById('clearMemoryBtn');
+      const clearModal = document.getElementById('clearModal');
+      const cancelClearBtn = document.getElementById('cancelClearBtn');
+      const confirmClearBtn = document.getElementById('confirmClearBtn');
+      const toastEl = document.getElementById('toast');
+
+      // State
+      let state = { nodes: [], links: [], archived: [] };
+      let nodeEls = new Map();
       let activeFilter = 'all';
       let selectedNodeId = null;
       let linkMode = false;
       let rigidMode = false;
       let linkDragSourceId = null;
       let linkPointerPos = { x: 0, y: 0 };
-<!-- ... existing code ... -->
-      const STORAGE_KEY = 'idea_orbit_board_v1';
-      const RIGID_MODE_KEY = 'idea_orbit_rigid_mode_v1';
+      let dragging = null;
+      let saveTimer = null;
+      let toastTimer = null;
+      let rafId = null;
+      let vw = window.innerWidth;
+      let vh = window.innerHeight;
 
-      const CATEGORIES = {
-<!-- ... existing code ... -->
-      // Persistence
+      function uid() {
+        return 'id_' + Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-4);
+      }
+
+      function showToast(msg) {
+        toastEl.textContent = msg;
+        toastEl.classList.remove('hidden', 'toast-anim');
+        void toastEl.offsetWidth;
+        toastEl.classList.add('toast-anim');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toastEl.classList.add('hidden'), 2200);
+      }
+
+      function daysSince(ts) {
+        return Math.max(0, Math.floor((Date.now() - ts) / DAY_MS));
+      }
+
+      function formatAge(ts) {
+        const d = daysSince(ts);
+        if (d === 0) return 'Today';
+        if (d === 1) return '1d ago';
+        return `${d}d ago`;
+      }
+
+      function formatFullDate(ts) {
+        return new Date(ts).toLocaleString(undefined, {
+          month: 'short',
+          day: 'numeric',
+          hour: 'numeric',
+          minute: '2-digit',
+        });
+      }
+
+      function createEmptyState() {
+        return { nodes: [], links: [], archived: [] };
+      }
+
+      function updatePinModeUI() {
+        pinModeBtn.classList.toggle('border-amber-400', rigidMode);
+        pinModeBtn.classList.toggle('text-amber-300', rigidMode);
+        pinModeBtn.classList.toggle('bg-amber-400/15', rigidMode);
+        if (pinModeLabel) pinModeLabel.textContent = rigidMode ? 'Pinned' : 'Float';
+      }
+
       function loadState() {
         try {
           rigidMode = localStorage.getItem(RIGID_MODE_KEY) === 'true';
-          updatePinModeUI();
         } catch (err) {
           rigidMode = false;
         }
+        updatePinModeUI();
+
         try {
           const raw = localStorage.getItem(STORAGE_KEY);
           if (!raw) {
-<!-- ... existing code ... -->
+            state = createEmptyState();
+            saveStateNow();
+            return;
+          }
+          const parsed = JSON.parse(raw);
+          if (parsed && Array.isArray(parsed.nodes)) {
+            state = {
+              nodes: parsed.nodes,
+              links: Array.isArray(parsed.links) ? parsed.links : [],
+              archived: Array.isArray(parsed.archived) ? parsed.archived : [],
+            };
+          } else {
+            state = createEmptyState();
+          }
+        } catch (err) {
+          console.error('Failed to load state:', err);
+          state = createEmptyState();
+        }
+      }
+
+      function saveStateNow() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        } catch (err) {
+          console.error('Failed to save state:', err);
+        }
+      }
+
+      function scheduleSave() {
+        clearTimeout(saveTimer);
+        saveTimer = setTimeout(saveStateNow, 300);
+      }
+
+      function createNodeElement(node) {
+        const el = document.createElement('div');
+        el.dataset.id = node.id;
+        el.className = 'node-pill rounded-full px-4 py-2.5 flex items-center gap-2.5 select-none max-w-[240px]';
+        el.innerHTML = `
+          <span class="dot w-2.5 h-2.5 rounded-full flex-shrink-0"></span>
+          <span class="title text-sm font-medium text-slate-100 truncate"></span>
+          <span class="age text-[10px] font-medium px-1.5 py-0.5 rounded-full flex-shrink-0"></span>
+        `;
+
+        el.addEventListener('pointerdown', (e) => {
+          if (e.button !== 0 && e.pointerType === 'mouse') return;
+          e.stopPropagation();
+
+          if (e.shiftKey || linkMode) {
+            linkDragSourceId = node.id;
+            linkPointerPos = { x: e.clientX, y: e.clientY };
+            el.setPointerCapture(e.pointerId);
+            return;
+          }
+
+          dragging = {
+            id: node.id,
+            offsetX: e.clientX - node.x,
+            offsetY: e.clientY - node.y,
+            startX: e.clientX,
+            startY: e.clientY,
+            lastX: e.clientX,
+            lastY: e.clientY,
+            lastTime: performance.now(),
+            moved: false,
+          };
+          el.setPointerCapture(e.pointerId);
+        });
+
+        el.addEventListener('pointermove', (e) => {
+          if (linkDragSourceId === node.id) {
+            linkPointerPos = { x: e.clientX, y: e.clientY };
+            return;
+          }
+          if (!dragging || dragging.id !== node.id) return;
+
+          const dist = Math.hypot(e.clientX - dragging.startX, e.clientY - dragging.startY);
+          if (dist > 5) dragging.moved = true;
+
+          const now = performance.now();
+          const dt = Math.max(8, now - dragging.lastTime);
           const nx = e.clientX - dragging.offsetX;
           const ny = e.clientY - dragging.offsetY;
 
@@ -58,8 +566,137 @@
           node.y = ny;
 
           dragging.lastX = e.clientX;
-<!-- ... existing code ... -->
-      // Double-click empty canvas spawns a node
+          dragging.lastY = e.clientY;
+          dragging.lastTime = now;
+        });
+
+        const endPointer = (e) => {
+          if (linkDragSourceId === node.id) {
+            const target = document.elementFromPoint(e.clientX, e.clientY)?.closest('.node-pill');
+            if (target && target.dataset.id && target.dataset.id !== node.id) {
+              toggleLink(node.id, target.dataset.id);
+            }
+            linkDragSourceId = null;
+            return;
+          }
+
+          if (!dragging || dragging.id !== node.id) return;
+          const wasMoved = dragging.moved;
+          dragging = null;
+
+          if (!wasMoved) {
+            openEditor(node.id);
+          } else {
+            scheduleSave();
+          }
+        };
+
+        el.addEventListener('pointerup', endPointer);
+        el.addEventListener('pointercancel', endPointer);
+
+        canvasLayer.appendChild(el);
+        nodeEls.set(node.id, el);
+        styleNodeElement(node, el);
+      }
+
+      function styleNodeElement(node, el) {
+        const cat = CATEGORIES[node.category] || CATEGORIES.Misc;
+        const ageDays = daysSince(node.updatedAt);
+        const isStale = ageDays >= STALE_DAYS_THRESHOLD;
+        const isSelected = node.id === selectedNodeId;
+
+        const matchesFilter =
+          activeFilter === 'all' ||
+          (activeFilter === 'stale' ? isStale : node.category === activeFilter);
+
+        el.style.opacity = matchesFilter ? '1' : '0.16';
+        el.style.pointerEvents = matchesFilter ? 'auto' : 'none';
+
+        const dot = el.querySelector('.dot');
+        const title = el.querySelector('.title');
+        const age = el.querySelector('.age');
+
+        title.textContent = node.title || 'Untitled Idea';
+        age.textContent = formatAge(node.updatedAt);
+
+        if (isStale) {
+          el.classList.add('node-stale');
+          el.style.backgroundColor = 'rgba(30, 22, 14, 0.88)';
+          el.style.border = `1px solid ${isSelected ? '#fbbf24' : 'rgba(245, 158, 11, 0.55)'}`;
+          dot.style.backgroundColor = '#fbbf24';
+          dot.style.boxShadow = '0 0 10px rgba(251, 191, 36, 0.85)';
+          age.style.backgroundColor = 'rgba(245, 158, 11, 0.18)';
+          age.style.color = '#fcd34d';
+        } else {
+          el.classList.remove('node-stale');
+          el.style.backgroundColor = isSelected ? 'rgba(30, 41, 59, 0.96)' : 'rgba(15, 23, 42, 0.82)';
+          el.style.border = `1px solid ${isSelected ? cat.color : cat.border}`;
+          el.style.boxShadow = `0 0 ${isSelected ? '26px' : '18px'} ${cat.glow}, 0 10px 28px rgba(0,0,0,0.45)`;
+          dot.style.backgroundColor = cat.color;
+          dot.style.boxShadow = `0 0 10px ${cat.color}`;
+          age.style.backgroundColor = 'rgba(148, 163, 184, 0.12)';
+          age.style.color = '#94a3b8';
+        }
+      }
+
+      function renderAllNodes() {
+        for (const [id, el] of nodeEls.entries()) {
+          if (!state.nodes.some((n) => n.id === id)) {
+            el.remove();
+            nodeEls.delete(id);
+          }
+        }
+        state.nodes.forEach((node) => {
+          if (!nodeEls.has(node.id)) {
+            createNodeElement(node);
+          } else {
+            styleNodeElement(node, nodeEls.get(node.id));
+          }
+        });
+        archivedCountEl.textContent = state.archived.length;
+        if (emptyState) {
+          emptyState.classList.toggle('hidden', state.nodes.length > 0);
+        }
+      }
+
+      function toggleLink(idA, idB) {
+        const idx = state.links.findIndex(
+          (l) => (l.from === idA && l.to === idB) || (l.from === idB && l.to === idA)
+        );
+        if (idx >= 0) {
+          state.links.splice(idx, 1);
+          showToast('Link removed');
+        } else {
+          state.links.push({ from: idA, to: idB });
+          showToast('Ideas linked');
+        }
+        saveStateNow();
+        if (selectedNodeId) renderConnectedLinks(selectedNodeId);
+      }
+
+      function addNewIdea(x, y) {
+        const pad = 90;
+        const px = typeof x === 'number' ? Math.max(pad, Math.min(vw - pad, x)) : vw / 2 + (Math.random() - 0.5) * 140;
+        const py = typeof y === 'number' ? Math.max(pad, Math.min(vh - pad, y)) : vh / 2 + (Math.random() - 0.5) * 120;
+
+        const node = {
+          id: uid(),
+          title: 'New Idea',
+          category: activeFilter !== 'all' && activeFilter !== 'stale' ? activeFilter : 'Software',
+          notes: '',
+          x: px,
+          y: py,
+          vx: rigidMode ? 0 : (Math.random() - 0.5) * 0.4,
+          vy: rigidMode ? 0 : (Math.random() - 0.5) * 0.4,
+          updatedAt: Date.now(),
+        };
+        state.nodes.push(node);
+        createNodeElement(node);
+        renderAllNodes();
+        saveStateNow();
+        openEditor(node.id, true);
+      }
+
       canvasLayer.addEventListener('dblclick', (e) => {
         if (e.target === canvasLayer) {
           addNewIdea(e.clientX, e.clientY);
@@ -68,14 +705,7 @@
 
       newIdeaBtn.addEventListener('click', () => addNewIdea());
 
-      // Pin / Rigid layout toggle
-      function updatePinModeUI() {
-        pinModeBtn.classList.toggle('border-amber-400', rigidMode);
-        pinModeBtn.classList.toggle('text-amber-300', rigidMode);
-        pinModeBtn.classList.toggle('bg-amber-400/15', rigidMode);
-        if (pinModeLabel) pinModeLabel.textContent = rigidMode ? 'Pinned' : 'Float';
-      }
-
+      // Pin / Float toggle
       pinModeBtn.addEventListener('click', () => {
         rigidMode = !rigidMode;
         if (rigidMode) {
@@ -95,8 +725,350 @@
 
       // Link mode toggle
       linkModeBtn.addEventListener('click', () => {
-<!-- ... existing code ... -->
-        // 1. Pairwise collision repulsion
+        linkMode = !linkMode;
+        document.body.classList.toggle('link-mode-active', linkMode);
+        linkModeBtn.classList.toggle('border-sky-400', linkMode);
+        linkModeBtn.classList.toggle('text-sky-300', linkMode);
+        linkModeBtn.classList.toggle('bg-sky-400/15', linkMode);
+        showToast(linkMode ? 'Link Mode ON — drag between bubbles' : 'Link Mode OFF');
+      });
+
+      // Category filters
+      document.querySelectorAll('.filter-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          activeFilter = btn.dataset.filter;
+          document.querySelectorAll('.filter-btn').forEach((b) => {
+            b.classList.remove('bg-slate-700/80', 'text-white');
+            if (b.dataset.filter !== 'stale') b.classList.add('text-slate-400');
+          });
+          btn.classList.add('bg-slate-700/80', 'text-white');
+          btn.classList.remove('text-slate-400');
+          renderAllNodes();
+        });
+      });
+
+      function buildCategorySelector(activeCat) {
+        categorySelector.innerHTML = '';
+        Object.entries(CATEGORIES).forEach(([name, meta]) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          const isActive = name === activeCat;
+          btn.className = 'px-2 py-2 rounded-xl text-xs font-medium transition-all flex items-center justify-center gap-1.5';
+          btn.style.backgroundColor = isActive ? meta.bg : 'rgba(15, 23, 42, 0.7)';
+          btn.style.border = `1px solid ${isActive ? meta.color : 'rgba(51, 65, 85, 0.7)'}`;
+          btn.style.color = isActive ? '#f8fafc' : '#94a3b8';
+          btn.innerHTML = `<span class="w-2 h-2 rounded-full" style="background:${meta.color}"></span><span>${name}</span>`;
+          btn.addEventListener('click', () => {
+            const node = state.nodes.find((n) => n.id === selectedNodeId);
+            if (!node) return;
+            node.category = name;
+            node.updatedAt = Date.now();
+            buildCategorySelector(name);
+            refreshEditorMeta(node);
+            styleNodeElement(node, nodeEls.get(node.id));
+            scheduleSave();
+          });
+          categorySelector.appendChild(btn);
+        });
+      }
+
+      function refreshEditorMeta(node) {
+        const cat = CATEGORIES[node.category] || CATEGORIES.Misc;
+        const d = daysSince(node.updatedAt);
+        const isStale = d >= STALE_DAYS_THRESHOLD;
+        editorCategoryDot.style.backgroundColor = isStale ? '#fbbf24' : cat.color;
+        editorUpdatedAt.textContent = formatFullDate(node.updatedAt);
+        editorCharCount.textContent = `${(node.notes || '').length} chars`;
+        if (isStale) {
+          editorStalenessBadge.textContent = `Aging · ${d}d untouched`;
+          editorStalenessBadge.className = 'text-[11px] font-medium px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 truncate';
+        } else {
+          editorStalenessBadge.textContent = d === 0 ? 'Active · Updated today' : `Active · ${d}d ago`;
+          editorStalenessBadge.className = 'text-[11px] font-medium px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 truncate';
+        }
+      }
+
+      function renderConnectedLinks(nodeId) {
+        const related = state.links
+          .filter((l) => l.from === nodeId || l.to === nodeId)
+          .map((l) => (l.from === nodeId ? l.to : l.from))
+          .map((id) => state.nodes.find((n) => n.id === id))
+          .filter(Boolean);
+
+        if (related.length === 0) {
+          connectedLinksSection.classList.add('hidden');
+          connectedLinksList.innerHTML = '';
+          return;
+        }
+        connectedLinksSection.classList.remove('hidden');
+        connectedLinksList.innerHTML = '';
+        related.forEach((other) => {
+          const pill = document.createElement('button');
+          pill.className = 'px-2.5 py-1 rounded-full text-xs bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-slate-700 flex items-center gap-1.5 transition-colors';
+          pill.innerHTML = `<span>${other.title || 'Untitled Idea'}</span><span class="text-slate-400 hover:text-rose-400" data-unlink="1">×</span>`;
+          pill.addEventListener('click', (e) => {
+            if (e.target.dataset.unlink === '1') {
+              toggleLink(nodeId, other.id);
+            } else {
+              openEditor(other.id);
+            }
+          });
+          connectedLinksList.appendChild(pill);
+        });
+      }
+
+      function openEditor(id, focusTitle = false) {
+        const node = state.nodes.find((n) => n.id === id);
+        if (!node) return;
+        selectedNodeId = id;
+        editorTitle.value = node.title;
+        editorNotes.value = node.notes || '';
+        buildCategorySelector(node.category);
+        refreshEditorMeta(node);
+        renderConnectedLinks(id);
+        renderAllNodes();
+        editorPanel.classList.remove('translate-x-full');
+        setTimeout(() => {
+          if (focusTitle) {
+            editorTitle.focus();
+            editorTitle.select();
+          } else {
+            editorNotes.focus();
+          }
+        }, 120);
+      }
+
+      function closeEditor() {
+        selectedNodeId = null;
+        editorPanel.classList.add('translate-x-full');
+        renderAllNodes();
+        saveStateNow();
+      }
+
+      editorTitle.addEventListener('input', () => {
+        const node = state.nodes.find((n) => n.id === selectedNodeId);
+        if (!node) return;
+        node.title = editorTitle.value;
+        node.updatedAt = Date.now();
+        refreshEditorMeta(node);
+        styleNodeElement(node, nodeEls.get(node.id));
+        scheduleSave();
+      });
+
+      editorNotes.addEventListener('input', () => {
+        const node = state.nodes.find((n) => n.id === selectedNodeId);
+        if (!node) return;
+        node.notes = editorNotes.value;
+        node.updatedAt = Date.now();
+        refreshEditorMeta(node);
+        styleNodeElement(node, nodeEls.get(node.id));
+        scheduleSave();
+      });
+
+      touchFreshBtn.addEventListener('click', () => {
+        const node = state.nodes.find((n) => n.id === selectedNodeId);
+        if (!node) return;
+        node.updatedAt = Date.now();
+        refreshEditorMeta(node);
+        styleNodeElement(node, nodeEls.get(node.id));
+        saveStateNow();
+        showToast('Marked as fresh');
+      });
+
+      closeEditorBtn.addEventListener('click', closeEditor);
+      saveCloseBtn.addEventListener('click', closeEditor);
+
+      deleteIdeaBtn.addEventListener('click', () => {
+        if (!selectedNodeId) return;
+        state.nodes = state.nodes.filter((n) => n.id !== selectedNodeId);
+        state.links = state.links.filter((l) => l.from !== selectedNodeId && l.to !== selectedNodeId);
+        closeEditor();
+        renderAllNodes();
+        saveStateNow();
+        showToast('Idea deleted');
+      });
+
+      archiveIdeaBtn.addEventListener('click', () => {
+        const node = state.nodes.find((n) => n.id === selectedNodeId);
+        if (!node) return;
+        state.archived.unshift({ ...node, archivedAt: Date.now() });
+        state.nodes = state.nodes.filter((n) => n.id !== selectedNodeId);
+        state.links = state.links.filter((l) => l.from !== selectedNodeId && l.to !== selectedNodeId);
+        closeEditor();
+        renderAllNodes();
+        saveStateNow();
+        showToast('Archived! Nice work.');
+      });
+
+      // Archive Modal
+      function renderArchiveList() {
+        archiveList.innerHTML = '';
+        if (state.archived.length === 0) {
+          archiveList.innerHTML = '<div class="text-xs text-slate-500 text-center py-8">No archived ideas yet.</div>';
+          return;
+        }
+        state.archived.forEach((item, idx) => {
+          const row = document.createElement('div');
+          row.className = 'rounded-xl bg-slate-900/80 border border-slate-800 p-3 flex items-center justify-between gap-3';
+          row.innerHTML = `
+            <div class="min-w-0">
+              <div class="text-sm font-medium text-slate-200 truncate">${item.title || 'Untitled Idea'}</div>
+              <div class="text-[11px] text-slate-500">${item.category} · Archived ${formatAge(item.archivedAt || Date.now())}</div>
+            </div>
+            <div class="flex items-center gap-1.5 flex-shrink-0">
+              <button class="restore-btn px-2.5 py-1 rounded-lg text-[11px] font-medium text-sky-300 bg-sky-500/15 hover:bg-sky-500/25">Restore</button>
+              <button class="purge-btn px-2 py-1 rounded-lg text-[11px] text-rose-400 hover:bg-rose-500/15">×</button>
+            </div>
+          `;
+          row.querySelector('.restore-btn').addEventListener('click', () => {
+            state.archived.splice(idx, 1);
+            state.nodes.push({
+              ...item,
+              x: vw / 2 + (Math.random() - 0.5) * 120,
+              y: vh / 2 + (Math.random() - 0.5) * 120,
+              vx: 0,
+              vy: 0,
+              updatedAt: Date.now(),
+            });
+            renderAllNodes();
+            renderArchiveList();
+            saveStateNow();
+            showToast('Idea restored to board');
+          });
+          row.querySelector('.purge-btn').addEventListener('click', () => {
+            state.archived.splice(idx, 1);
+            renderAllNodes();
+            renderArchiveList();
+            saveStateNow();
+          });
+          archiveList.appendChild(row);
+        });
+      }
+
+      toggleArchiveBtn.addEventListener('click', () => {
+        renderArchiveList();
+        archiveModal.classList.remove('hidden');
+        archiveModal.classList.add('flex');
+      });
+      closeArchiveModal.addEventListener('click', () => {
+        archiveModal.classList.add('hidden');
+        archiveModal.classList.remove('flex');
+      });
+      archiveModal.addEventListener('click', (e) => {
+        if (e.target === archiveModal) closeArchiveModal.click();
+      });
+
+      // Clear Memory Modal
+      function openClearModal() {
+        clearModal.classList.remove('hidden');
+        clearModal.classList.add('flex');
+      }
+      function closeClearModal() {
+        clearModal.classList.add('hidden');
+        clearModal.classList.remove('flex');
+      }
+      clearMemoryBtn.addEventListener('click', openClearModal);
+      cancelClearBtn.addEventListener('click', closeClearModal);
+      clearModal.addEventListener('click', (e) => {
+        if (e.target === clearModal) closeClearModal();
+      });
+      confirmClearBtn.addEventListener('click', () => {
+        try {
+          localStorage.removeItem(STORAGE_KEY);
+        } catch (err) {
+          console.error('Failed to clear storage:', err);
+        }
+        state = createEmptyState();
+        selectedNodeId = null;
+        linkDragSourceId = null;
+        linkMode = false;
+        document.body.classList.remove('link-mode-active');
+        linkModeBtn.classList.remove('border-sky-400', 'text-sky-300', 'bg-sky-400/15');
+        editorPanel.classList.add('translate-x-full');
+        renderAllNodes();
+        closeClearModal();
+        showToast('Memory cleared');
+      });
+
+      // Keyboard Escape closes open modals/drawer
+      window.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          if (!clearModal.classList.contains('hidden')) closeClearModal();
+          else if (!archiveModal.classList.contains('hidden')) closeArchiveModal.click();
+          else if (selectedNodeId) closeEditor();
+        }
+      });
+
+      // Export JSON
+      exportBtn.addEventListener('click', () => {
+        const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `idea-orbit-${new Date().toISOString().slice(0, 10)}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast('Exported board JSON');
+      });
+
+      // Import JSON
+      importInput.addEventListener('change', (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            const parsed = JSON.parse(String(reader.result));
+            if (!parsed || !Array.isArray(parsed.nodes)) throw new Error('Invalid format');
+            state = {
+              nodes: parsed.nodes,
+              links: Array.isArray(parsed.links) ? parsed.links : [],
+              archived: Array.isArray(parsed.archived) ? parsed.archived : [],
+            };
+            closeEditor();
+            renderAllNodes();
+            saveStateNow();
+            showToast(`Imported ${state.nodes.length} ideas`);
+          } catch (err) {
+            showToast('Could not import JSON file');
+          }
+          importInput.value = '';
+        };
+        reader.readAsText(file);
+      });
+
+      // SVG Links renderer
+      function renderLinks() {
+        let html = '';
+        const nodeMap = new Map(state.nodes.map((n) => [n.id, n]));
+
+        for (const l of state.links) {
+          const a = nodeMap.get(l.from);
+          const b = nodeMap.get(l.to);
+          if (!a || !b) continue;
+          const highlighted = selectedNodeId && (a.id === selectedNodeId || b.id === selectedNodeId);
+          const stroke = highlighted ? 'rgba(56, 189, 248, 0.7)' : 'rgba(148, 163, 184, 0.24)';
+          const width = highlighted ? 2 : 1.3;
+          html += `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="${stroke}" stroke-width="${width}" stroke-dasharray="${highlighted ? 'none' : '4 5'}" />`;
+        }
+
+        if (linkDragSourceId) {
+          const src = nodeMap.get(linkDragSourceId);
+          if (src) {
+            html += `<line x1="${src.x}" y1="${src.y}" x2="${linkPointerPos.x}" y2="${linkPointerPos.y}" stroke="rgba(56, 189, 248, 0.85)" stroke-width="2" stroke-dasharray="5 5" />`;
+          }
+        }
+        linksSvg.innerHTML = html;
+      }
+
+      // Physics loop: ambient drift, aging inward gravity, collision repulsion, link springs
+      function stepPhysics() {
+        const cx = vw / 2;
+        const cy = vh / 2;
+        const nodes = state.nodes;
+        const padX = 95;
+        const padY = 75;
+
         if (!rigidMode) {
           for (let i = 0; i < nodes.length; i++) {
             const a = nodes[i];
@@ -116,7 +1088,6 @@
             }
           }
 
-          // 2. Mild magnetic attraction along explicit links
           const nodeMap = new Map(nodes.map((n) => [n.id, n]));
           for (const l of state.links) {
             const a = nodeMap.get(l.from);
@@ -136,7 +1107,6 @@
           }
         }
 
-        // 3. Apply ambient drift, aging gravity, damping, and screen boundaries
         const time = performance.now() * 0.00035;
         for (let i = 0; i < nodes.length; i++) {
           const n = nodes[i];
@@ -144,10 +1114,28 @@
           if (!el) continue;
 
           if (!rigidMode && (!dragging || dragging.id !== n.id)) {
-            // Very gentle organic floating motion
             n.vx += Math.sin(time + i * 1.9) * 0.004;
             n.vy += Math.cos(time * 0.9 + i * 2.3) * 0.004;
-<!-- ... existing code ... -->
+
+            const ageDays = daysSince(n.updatedAt);
+            const pullStrength = ageDays >= STALE_DAYS_THRESHOLD ? 0.00022 : 0.00004;
+            n.vx += (cx - n.x) * pullStrength;
+            n.vy += (cy - n.y) * pullStrength;
+
+            n.vx *= 0.975;
+            n.vy *= 0.975;
+
+            const speed = Math.hypot(n.vx, n.vy);
+            if (speed > 4) {
+              n.vx = (n.vx / speed) * 4;
+              n.vy = (n.vy / speed) * 4;
+            }
+
+            n.x += n.vx;
+            n.y += n.vy;
+
+            if (n.x < padX) { n.x = padX; n.vx = Math.abs(n.vx) * 0.5; }
+            if (n.x > vw - padX) { n.x = vw - padX; n.vx = -Math.abs(n.vx) * 0.5; }
             if (n.y < padY) { n.y = padY; n.vy = Math.abs(n.vy) * 0.5; }
             if (n.y > vh - padY) { n.y = vh - padY; n.vy = -Math.abs(n.vy) * 0.5; }
           } else if (rigidMode) {
@@ -159,4 +1147,21 @@
         }
 
         renderLinks();
-<!-- ... existing code ... -->
+        rafId = requestAnimationFrame(stepPhysics);
+      }
+
+      window.addEventListener('resize', () => {
+        vw = window.innerWidth;
+        vh = window.innerHeight;
+      });
+
+      window.addEventListener('load', () => {
+        loadState();
+        renderAllNodes();
+        if (rafId) cancelAnimationFrame(rafId);
+        stepPhysics();
+      });
+    })();
+  </script>
+</body>
+</html>
